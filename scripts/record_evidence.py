@@ -53,13 +53,18 @@ def record_pytest() -> int:
         "",
         f"EXIT_CODE={code}",
         "COMMAND=python -m pytest -v",
+        "DSN=sqlite (default; no AUDIT_TEST_DSN set)",
         (
             "PLATFORM="
             f"{platform.system()} {platform.release()} / Python {platform.python_version()} "
             f"/ pytest {pytest.__version__} / SQLAlchemy {sqlalchemy.__version__}"
         ),
+        "NOTE=This is the fast local SQLite regression run. The PostgreSQL 16 run",
+        "NOTE=is recorded separately by scripts/record_pg16_evidence.py.",
     ]
-    _write("pytest-run.log", "\n".join(header) + "\n")
+    body = "\n".join(header) + "\n"
+    _write("pytest-run.log", body)
+    _write("pytest-sqlite.log", body)
     return code
 
 
@@ -133,8 +138,9 @@ def record_migration() -> int:
         errors="replace",
     )
     body = [
-        "# Alembic round trip: upgrade head then downgrade base on a throw-away file.",
+        "# Alembic round trip on SQLite: upgrade head then downgrade base on a throw-away file.",
         "# AUDIT_DATABASE_URL is supplied by this script; nothing is hard-coded.",
+        "# The PostgreSQL 16 round trip is recorded separately by record_pg16_evidence.py.",
         "",
         f"upgrade_exit={up.returncode}",
         up.stdout.rstrip(),

@@ -13,20 +13,20 @@
     {
       "position": 5,
       "seq": 6,
-      "record_id": "0c78fce1-ec8f-4e1a-84d4-317c3484323b",
+      "record_id": "7ee25002-2bd9-4ddc-92d5-daa526db92af",
       "kind": "missing_records",
       "detail": "1 record(s) missing between seq 4 and seq 6"
     },
     {
       "position": 5,
       "seq": 6,
-      "record_id": "0c78fce1-ec8f-4e1a-84d4-317c3484323b",
+      "record_id": "7ee25002-2bd9-4ddc-92d5-daa526db92af",
       "kind": "chain_link_broken",
-      "detail": "prev_hash 8e84a4db31e3 does not match the predecessor digest 7ba169049dce"
+      "detail": "prev_hash 3222f3428043 does not match the predecessor digest b4a279c7f263"
     }
   ],
   "head_seq": 14,
-  "head_hash": "9da40859d91f8c893bab620c294dfb1dd0fc08caa922c9d601a5696edb6ee920",
+  "head_hash": "c78f6ddc7deb1d624d3e3798b1dd2d5cff7b162074a1073ad87d501e57e34860",
   "from_date": null,
   "window_start_seq": null
 }

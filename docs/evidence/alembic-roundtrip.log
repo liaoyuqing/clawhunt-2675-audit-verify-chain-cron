@@ -1,5 +1,6 @@
-# Alembic round trip: upgrade head then downgrade base on a throw-away file.
+# Alembic round trip on SQLite: upgrade head then downgrade base on a throw-away file.
 # AUDIT_DATABASE_URL is supplied by this script; nothing is hard-coded.
+# The PostgreSQL 16 round trip is recorded separately by record_pg16_evidence.py.
 
 upgrade_exit=0
 INFO  [alembic.runtime.migration] Context impl SQLiteImpl.

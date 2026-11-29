@@ -1,0 +1,9 @@
+# AC3 two-process lease race, raw report (one line per process).
+# Command: python scripts/demo_acs.py --dsn <postgres> --ac3-log <this file>
+
+process pid=41644 status=ok rejected_at_lease=False holder=WIN-CSK7PM8R800:41644 checked=30 run_id=c6a7762b-b799-4aa6-b1bc-21ed09b2f059
+process pid=41888 status=skipped_lease_held rejected_at_lease=True holder=None checked=0 run_id=8ce76034-7df8-43d8-8ba6-6e97b8b8c2f0
+
+# audit_verify_run rows (status, checked_count, lease_holder):
+row status=ok checked_count=30 lease_holder=WIN-CSK7PM8R800:41644
+row status=skipped_lease_held checked_count=0 lease_holder=None

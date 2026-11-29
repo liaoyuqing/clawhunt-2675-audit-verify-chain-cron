@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import sqlite3
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import datetime
 
 import pytest
 
-from support.helpers import ORG, build_db
+from support.helpers import ORG, build_records
 
 
 def test_run_at_is_parsed() -> None:
@@ -45,56 +43,43 @@ def test_org_list_resolution(monkeypatch) -> None:
     assert org_ids_from_env("a,b") == ["a", "b"]
 
 
-def test_scheduler_once_runs_and_exits(tmp_path: Path, capsys) -> None:
-    db = tmp_path / "once.db"
-    engine, factory, records = build_db(str(db), count=6)
+def test_scheduler_once_runs_and_exits(db, capsys) -> None:
+    build_records(db, count=6)
 
     from audit_chain.scheduler import main
 
-    code = main(
-        ["--once", "--org", ORG, "--database-url", f"sqlite+pysqlite:///{db}", "--json"]
-    )
+    code = main(["--once", "--org", ORG, "--database-url", db.dsn, "--json"])
     assert code == 0
 
-    conn = sqlite3.connect(db)
-    try:
-        row = conn.execute(
-            "select trigger, status, checked_count from audit_verify_run"
-        ).fetchone()
-    finally:
-        conn.close()
+    row = db.rows("select trigger, status, checked_count from audit_verify_run")[0]
     assert row[0] == "cron"
     assert row[1] == "ok"
     assert row[2] == 6
 
 
-def test_scheduler_refuses_without_org(tmp_path: Path, monkeypatch) -> None:
+def test_scheduler_refuses_without_org(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("AUDIT_VERIFY_ORGS", raising=False)
 
     from audit_chain.scheduler import main
 
-    assert main(["--once", "--database-url", f"sqlite+pysqlite:///{tmp_path / 'x.db'}"]) == 2
+    dummy = f"sqlite+pysqlite:///{tmp_path / 'x.db'}"
+    assert main(["--once", "--database-url", dummy]) == 2
 
 
-def test_scheduler_alerts_on_broken_chain(tmp_path: Path) -> None:
-    db = tmp_path / "alert.db"
-    engine, factory, records = build_db(str(db), count=6)
+def test_scheduler_alerts_on_broken_chain(db) -> None:
+    records = build_records(db, count=6)
     from support.helpers import delete_record
 
-    delete_record(str(db), records[3].id)
+    delete_record(db, records[3].id)
 
     from audit_chain.scheduler import main
 
-    main(["--once", "--org", ORG, "--database-url", f"sqlite+pysqlite:///{db}", "--json"])
+    main(["--once", "--org", ORG, "--database-url", db.dsn, "--json"])
 
-    conn = sqlite3.connect(db)
-    try:
-        queued = conn.execute("select count(*) from notification_outbox").fetchone()[0]
-        status = conn.execute(
-            "select status, alert_status from audit_verify_run order by started_at desc"
-        ).fetchone()
-    finally:
-        conn.close()
+    queued = db.scalar("select count(*) from notification_outbox")
+    status = db.rows(
+        "select status, alert_status from audit_verify_run order by started_at desc"
+    )[0]
     assert queued == 2, "admin and auditor each get one alert row"
     assert status[0] == "broken"
     assert status[1] == "queued"

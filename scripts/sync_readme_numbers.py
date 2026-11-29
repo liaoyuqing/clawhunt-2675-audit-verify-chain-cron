@@ -28,12 +28,17 @@ def main() -> int:
     with open(README, encoding="utf-8") as handle:
         readme = handle.read()
 
+    # Only the first (SQLite) block in the README is synced from this log; the
+    # PostgreSQL block is written by record_pg16_evidence.py and left untouched.
     readme = re.sub(
         r"=+ \d+ passed in [\d.]+s =+",
         "=" * 29 + f" {passed_line} " + "=" * 29,
         readme,
+        count=1,
     )
-    readme = re.sub(r"collected \d+ items", f"collected {collected.group(1)} items", readme)
+    readme = re.sub(
+        r"collected \d+ items", f"collected {collected.group(1)} items", readme, count=1
+    )
     for name, dots in per_file:
         flat = name.replace("\\", "\\")
         pattern = re.compile(

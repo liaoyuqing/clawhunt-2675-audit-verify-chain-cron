@@ -6,20 +6,20 @@
   "break_count": 1,
   "first_break_position": 7,
   "tampered_ids": [
-    "2ad54fac-4d7d-4f73-9fc1-02c03408d393"
+    "dee9de18-8de5-4cc6-ba6f-6092a0668318"
   ],
   "missing_seqs": [],
   "breaks": [
     {
       "position": 7,
       "seq": 7,
-      "record_id": "2ad54fac-4d7d-4f73-9fc1-02c03408d393",
+      "record_id": "dee9de18-8de5-4cc6-ba6f-6092a0668318",
       "kind": "content_tampered",
-      "detail": "stored digest 877e51dd2300 does not match recomputed 394853616ddc"
+      "detail": "stored digest 9b2fe31c6007 does not match recomputed 53d7c6504369"
     }
   ],
   "head_seq": 12,
-  "head_hash": "b84e83faa909d9b0ca98d8afcfdf845ee06990e8b88c1cd44a65fa7fd55f99f8",
+  "head_hash": "a20751bcfb19e0601a3e4a13052ec31460bae1ee048653d12762006a72da3c2e",
   "from_date": null,
   "window_start_seq": null
 }

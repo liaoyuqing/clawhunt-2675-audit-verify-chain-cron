@@ -1,0 +1,26 @@
+select_version -> PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
+pgvector_extversion -> 0.8.7
+sqlalchemy_dialect -> postgresql
+# Alembic round trip on PostgreSQL: upgrade head -> downgrade base -> upgrade head.
+# AUDIT_DATABASE_URL is supplied by this script; the password and address are masked.
+# A throw-away schema is used and dropped afterwards.
+
+target_platform=Windows / Python 3.11.9
+
+upgrade_1_exit=0
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, Alembic revision template.
+
+downgrade_exit=0
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0001_initial -> , Alembic revision template.
+
+upgrade_2_exit=0
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, Alembic revision template.
+
+tables_after_second_upgrade=['alembic_version', 'audit_chain_head', 'audit_log', 'audit_verify_lease', 'audit_verify_run', 'notification_outbox', 'notification_recipient']
+

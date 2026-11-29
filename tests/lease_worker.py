@@ -1,7 +1,8 @@
 """Subprocess worker used by the single-instance tests.
 
 Kept in its own module so the Windows spawn start method can import it in the
-child process without pulling in pytest fixtures.
+child process without pulling in pytest fixtures. The database DSN is passed in,
+so the same worker runs on SQLite and on PostgreSQL 16.
 """
 
 from __future__ import annotations
@@ -20,12 +21,12 @@ from audit_chain.db import make_engine, make_session_factory  # noqa: E402
 from audit_chain.runner import VerifyService  # noqa: E402
 
 
-def run_scheduled_worker(db_path: str, org_id: str, barrier, queue) -> None:
+def run_scheduled_worker(dsn: str, org_id: str, barrier, queue) -> None:
     """Wait at the barrier, then try to run the nightly job. Report the outcome."""
-    engine = make_engine(f"sqlite+pysqlite:///{db_path}")
+    engine = make_engine(dsn)
     service = VerifyService(make_session_factory(engine))
     try:
-        barrier.wait(timeout=30)
+        barrier.wait(timeout=60)
     except Exception:  # noqa: BLE001 - proceed even if the barrier breaks
         pass
     result = service.run_scheduled([org_id])

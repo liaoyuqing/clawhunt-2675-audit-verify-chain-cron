@@ -39,9 +39,10 @@ command and scheduled job). All fixtures and demo records are fictional.
 * Python 3.11 or newer
 * SQLAlchemy 2.0 (declared in `pyproject.toml`; the only runtime dependency)
 * pytest 8 for the test suite
-* PostgreSQL 16 is the production target. SQLite is used for the test suite and
-  for the demo so the project runs with no service to install. The DSN comes
-  from `AUDIT_DATABASE_URL`; nothing is hard-coded.
+* PostgreSQL 16 is the production target. The suite runs on SQLite by default
+  so it works with no service to install, and runs end-to-end on PostgreSQL 16
+  when `AUDIT_TEST_DSN` is set (see *Running on PostgreSQL 16* below). The DSN
+  comes from `AUDIT_DATABASE_URL` in production; nothing is hard-coded.
 
 ## Install and run
 
@@ -115,13 +116,64 @@ Expected output:
 3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f: ok breaks=0 run=6d1c2f4a-9b3e-4c7d-8a1f-0e5b2c9d4a63
 ```
 
+## Running on PostgreSQL 16
+
+The production target is PostgreSQL 16 (the platform convention also ships
+pgvector). You can run the entire suite and the three acceptance criteria
+against a real PostgreSQL 16 server; each test gets its own throw-away schema
+and drops it afterwards, so nothing is left behind in the database.
+
+Point `AUDIT_TEST_DSN` at the server and run the suite normally:
+
+```bash
+export AUDIT_TEST_DSN="postgresql+psycopg://USER:PASSWORD@HOST:PORT/DBNAME"
+python -m pytest -v
+```
+
+On PowerShell:
+
+```powershell
+$env:AUDIT_TEST_DSN = "postgresql+psycopg://USER:PASSWORD@HOST:PORT/DBNAME"
+python -m pytest -v
+```
+
+When `AUDIT_TEST_DSN` is unset the suite falls back to SQLite, so the fast local
+regression run needs no database at all. The two-process lease race in
+`tests/test_ac3_single_instance.py` also runs on PostgreSQL: the workers are
+real OS processes that connect to the same server and compete on the same
+`audit_verify_lease` row.
+
+Run the migration round trip on PostgreSQL (it prints `Context impl
+PostgresqlImpl` instead of `SQLiteImpl`):
+
+```bash
+export AUDIT_DATABASE_URL="postgresql+psycopg://USER:PASSWORD@HOST:PORT/DBNAME"
+python -m alembic upgrade head
+python -m alembic downgrade base
+python -m alembic upgrade head
+```
+
+Reproduce every PostgreSQL evidence file in one shot:
+
+```bash
+export AUDIT_TEST_DSN="postgresql+psycopg://USER:PASSWORD@HOST:PORT/DBNAME"
+python scripts/record_pg16_evidence.py
+```
+
+This writes `docs/evidence/alembic-roundtrip-pg16.log`,
+`docs/evidence/pytest-pg16.log`, `docs/evidence/ac-states-pg16.log` and
+`docs/evidence/ac3-two-process-pg16.log`, masking the password and server
+address. The recorded run below was against **PostgreSQL 16.16 with pgvector
+0.8.7**.
+
 ## Tests
 
 ```bash
 python -m pytest -v
 ```
 
-Measured on Windows 11, Python 3.11.9, pytest 8.3.4:
+SQLite (default, fast local regression), measured on Windows 11, Python
+3.11.9, pytest 8.3.4:
 
 ```
 collected 62 items
@@ -133,14 +185,32 @@ tests\test_scheduler_job.py .......                                      [100%]
 tests\test_settings_and_schema.py ..........                             [100%]
 tests\test_support_behaviour.py ...................                      [100%]
 
-============================= 62 passed in 5.22s =============================
+============================= 62 passed in 6.02s =============================
+```
+
+PostgreSQL 16.16 + pgvector 0.8.7 (`AUDIT_TEST_DSN` set), same 62 tests, each
+in its own schema:
+
+```
+collected 62 items
+
+tests\test_ac1_tamper_detection.py .........                             [ 14%]
+tests\test_ac2_break_location.py .........                               [ 29%]
+tests\test_ac3_single_instance.py ........                               [ 41%]
+tests\test_scheduler_job.py .......                                      [ 53%]
+tests\test_settings_and_schema.py ..........                             [ 69%]
+tests\test_support_behaviour.py ...................                      [100%]
+
+======================= 62 passed in 176.93s (0:02:56) ========================
 ```
 
 Per-test reruns of the concurrency suite (5 consecutive runs of
 `tests/test_ac3_single_instance.py`) all exited 0; see
-`docs/evidence/ac-measurements.log`.
+`docs/evidence/ac-measurements.log` (SQLite) and
+`docs/evidence/ac-measurements-pg16.log` (PostgreSQL).
 
-The full log of the recorded run is in `docs/evidence/pytest-run.log`.
+Full recorded logs: `docs/evidence/pytest-sqlite.log` (SQLite) and
+`docs/evidence/pytest-pg16.log` (PostgreSQL 16).
 
 ### Acceptance criteria map
 
@@ -267,10 +337,12 @@ docs/evidence/   recorded run logs and AC measurements
 
 ## Known limits
 
-* The command and job are verified against SQLite in the test suite. The lease
-  statement is written in portable SQLAlchemy and is expected to behave the same
-  on PostgreSQL 16, but no PostgreSQL server was available in this environment;
-  the PostgreSQL path is untested here.
+* The command, the nightly job and the single-instance lease are verified on
+  both SQLite (default) and PostgreSQL 16.16 (with `AUDIT_TEST_DSN` set), where
+  every test runs in its own schema. The recorded PostgreSQL run and the
+  two-process lease race are in `docs/evidence/pytest-pg16.log` and
+  `docs/evidence/ac3-two-process-pg16.log`. Load/performance at large volume is
+  still not benchmarked.
 * `--from YYYY-MM-DD` narrows the reporting window, not the scan: the chain is
   always recomputed from genesis so links resolve. Damage older than the window
   is skipped by design (no re-alerting on history), which is documented in
@@ -283,6 +355,8 @@ docs/evidence/   recorded run logs and AC measurements
   belongs to the notification work order.
 * The test suite and the demo create tables with `Base.metadata.create_all`
   for speed. Alembic is configured (`alembic.ini`, `migrations/`, initial
-  revision `0001_initial`) and the upgrade/downgrade round trip was
-  run; it is not exercised by pytest because that would need a separate
-  database per test.
+  revision `0001_initial`) and the upgrade -> downgrade -> upgrade round trip
+  is recorded on PostgreSQL 16 (`docs/evidence/alembic-roundtrip-pg16.log`,
+  showing `PostgresqlImpl`) and on SQLite
+  (`docs/evidence/alembic-roundtrip.log`). It is not exercised inside
+  pytest because that would need a fresh database per test.

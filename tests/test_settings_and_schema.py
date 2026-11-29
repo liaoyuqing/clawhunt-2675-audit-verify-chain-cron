@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,7 +15,7 @@ from audit_chain.settings import (
     ConfigurationError,
     Settings,
 )
-from support.helpers import ORG, build_db
+from support.helpers import ORG, build_records
 
 
 # --------------------------------------------------------------- settings
@@ -96,24 +93,20 @@ def test_site_id_is_part_of_the_digest() -> None:
     assert record_hash(cleared, GENESIS_PREV_HASH) != first
 
 
-def test_moving_a_record_between_sites_is_detected(tmp_path: Path) -> None:
-    from audit_chain.db import make_engine, make_session_factory
+def test_moving_a_record_between_sites_is_detected(db) -> None:
     from audit_chain.models import AuditLog
     from audit_chain.verifier import AuditVerifier
 
-    db = tmp_path / "site.db"
-    engine, factory, records = build_db(str(db), count=5)
-    engine2 = make_engine(f"sqlite+pysqlite:///{db}")
-    factory2 = make_session_factory(engine2)
+    records = build_records(db, count=5)
 
-    outcome = AuditVerifier(factory2).verify(ORG)
+    outcome = AuditVerifier(db.factory()).verify(ORG)
     assert outcome.status == "ok"
 
-    with factory2() as session, session.begin():
+    with db.factory()() as session, session.begin():
         row = session.get(AuditLog, records[2].id)
         row.site_id = "site-moved"
 
-    after = AuditVerifier(factory2).verify(ORG)
+    after = AuditVerifier(db.factory()).verify(ORG)
     assert after.status == "broken"
     assert after.tampered_ids == [records[2].id]
 
