@@ -19,6 +19,7 @@ from typing import Sequence
 
 from audit_chain.db import make_engine, make_session_factory
 from audit_chain.runner import TRIGGER_CLI, RunResult, VerifyService
+from audit_chain.settings import ConfigurationError, Settings
 
 EXIT_OK = 0
 EXIT_BROKEN = 1
@@ -127,7 +128,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_USAGE
 
     try:
-        engine = make_engine(args.database_url)
+        settings = Settings.from_env(database_url=args.database_url)
+        engine = make_engine(settings.database_url)
         service = VerifyService(make_session_factory(engine))
         result = service.run(
             args.org,
@@ -136,7 +138,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             persist=not args.no_persist,
             alert=not args.no_alert,
         )
-    except Exception as exc:  # noqa: BLE001 - configuration/database failure
+    except ConfigurationError as exc:
+        print(f"audit-verify: configuration error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    except Exception as exc:  # noqa: BLE001 - database failure
         print(f"audit-verify: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_RUN_FAILED
 

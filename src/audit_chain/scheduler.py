@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import signal
 import sys
 import time
@@ -25,12 +24,16 @@ from datetime import datetime, timedelta, timezone
 from typing import Sequence
 
 from audit_chain.db import make_engine, make_session_factory
-from audit_chain.lease import DEFAULT_LEASE_TTL_SECONDS
 from audit_chain.runner import RunResult, VerifyService
+from audit_chain.settings import (
+    DEFAULT_LEASE_TTL_SECONDS,
+    DEFAULT_RUN_AT,
+    ConfigurationError,
+    Settings,
+)
 
 LOG = logging.getLogger("audit_chain.scheduler")
 
-DEFAULT_RUN_AT = "02:30"
 DEFAULT_ORG_SETTING = "AUDIT_VERIFY_ORGS"
 
 
@@ -48,8 +51,10 @@ def parse_run_at(text: str) -> tuple[int, int]:
 
 
 def org_ids_from_env(explicit: str | None) -> list[str]:
-    raw = explicit if explicit is not None else os.environ.get(DEFAULT_ORG_SETTING, "")
-    return [item.strip() for item in raw.split(",") if item.strip()]
+    """Comma separated org ids from --org-list, else from the environment."""
+    if explicit is not None:
+        return [item.strip() for item in explicit.split(",") if item.strip()]
+    return Settings.from_env().org_ids
 
 
 def next_occurrence(now: datetime, run_at: tuple[int, int]) -> datetime:
@@ -80,8 +85,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--at",
-        default=DEFAULT_RUN_AT,
-        help=f"local time of the daily run, HH:MM (default {DEFAULT_RUN_AT})",
+        default=None,
+        help=f"local time of the daily run, HH:MM (default: AUDIT_RUN_AT, else {DEFAULT_RUN_AT})",
     )
     parser.add_argument(
         "--loop",
@@ -96,8 +101,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--lease-ttl",
         type=int,
-        default=DEFAULT_LEASE_TTL_SECONDS,
-        help="lease lifetime in seconds (default 900)",
+        default=None,
+        help="lease lifetime in seconds (default: AUDIT_LEASE_TTL_SECONDS, else 900)",
     )
     parser.add_argument("--database-url", default=None)
     parser.add_argument("--json", action="store_true")
@@ -126,8 +131,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        run_at = parse_run_at(args.at)
-    except argparse.ArgumentTypeError as exc:
+        settings = Settings.from_env(database_url=args.database_url)
+        run_at = parse_run_at(args.at or settings.run_at)
+    except (argparse.ArgumentTypeError, ConfigurationError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
 
@@ -140,13 +146,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     logging.basicConfig(
-        level=os.environ.get("AUDIT_LOG_LEVEL", "INFO"),
+        level=settings.log_level,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
 
-    engine = make_engine(args.database_url)
+    engine = make_engine(settings.database_url)
     service = VerifyService(make_session_factory(engine))
-    service._lease.ttl_seconds = max(args.lease_ttl, 1)  # noqa: SLF001
+    ttl = args.lease_ttl if args.lease_ttl is not None else settings.lease_ttl_seconds
+    service.set_lease_ttl(max(ttl, 1))
 
     stop = {"flag": False}
 

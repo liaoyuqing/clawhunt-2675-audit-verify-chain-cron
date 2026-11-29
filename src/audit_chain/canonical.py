@@ -4,7 +4,9 @@ The chain hashes a fixed, documented set of record fields. Anything that is
 expected to change after the record is written (updated_at) or that is a
 lifecycle marker (deleted_at) is deliberately excluded, so a later maintenance
 update does not look like tampering. Content fields are included, so editing
-any of them breaks the digest.
+any of them breaks the digest. site_id is part of the digest because the
+platform convention makes it a business column: moving a record to another site
+is a material change and must be detectable.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ GENESIS_PREV_HASH = "0" * 64
 HASHED_FIELDS = (
     "id",
     "org_id",
+    "site_id",
     "seq",
     "action",
     "entity_type",

@@ -13,9 +13,9 @@ command and scheduled job). All fixtures and demo records are fictional.
 * **Write path** (`audit_chain.chain.AuditChain`): every audit record is
   appended with a dense per-org `seq`, the previous record digest in
   `prev_hash`, and its own SHA-256 digest in `record_hash`. The digest covers
-  `id, org_id, seq, action, entity_type, entity_id, actor_id, payload,
-  created_at` and is bound to `prev_hash`, so changing a field or re-linking a
-  row invalidates it.
+  `id, org_id, site_id, seq, action, entity_type, entity_id, actor_id,
+  payload, created_at` and is bound to `prev_hash`, so changing a field,
+  moving a record to another site, or re-linking a row invalidates it.
 * **Verification** (`audit_chain.verifier`): walks the chain once, recomputes
   every digest, checks that `prev_hash` points at the predecessor, detects
   gaps, duplicate sequences and a truncated tail (against the `audit_chain_head`
@@ -124,15 +124,16 @@ python -m pytest -v
 Measured on Windows 11, Python 3.11.9, pytest 8.3.4:
 
 ```
-collected 52 items
+collected 62 items
 
-tests\test_ac1_tamper_detection.py .........                             [ 17%]
-tests\test_ac2_break_location.py .........                               [ 34%]
-tests\test_ac3_single_instance.py ........                               [ 50%]
-tests\test_scheduler_job.py .......                                      [ 63%]
+tests\test_ac1_tamper_detection.py .........                             [100%]
+tests\test_ac2_break_location.py .........                               [100%]
+tests\test_ac3_single_instance.py ........                               [100%]
+tests\test_scheduler_job.py .......                                      [100%]
+tests\test_settings_and_schema.py ..........                             [100%]
 tests\test_support_behaviour.py ...................                      [100%]
 
-============================= 52 passed in 5.47s ==============================
+============================= 62 passed in 5.22s =============================
 ```
 
 Per-test reruns of the concurrency suite (5 consecutive runs of
@@ -150,6 +151,7 @@ The full log of the recorded run is in `docs/evidence/pytest-run.log`.
 | 3. two instances, only one verifies | `tests/test_ac3_single_instance.py` | 8 |
 | supporting: digest, persistence, alerting, CLI | `tests/test_support_behaviour.py` | 19 |
 | supporting: daily job configuration | `tests/test_scheduler_job.py` | 7 |
+| supporting: env configuration, site_id coverage, migration present | `tests/test_settings_and_schema.py` | 10 |
 
 ## Data model
 
@@ -212,14 +214,25 @@ To swap in the real module, pass it to the `VerifyService` constructor as the
 
 ## Configuration
 
-Everything comes from the environment; no secret is stored in the repository.
+All configuration is read from the environment in one place,
+`audit_chain/settings.py`; no credential and no connection string is
+stored in the repository. Operational tunables have documented defaults so the
+scheduler can start unattended, but the DSN never does in production: with
+`AUDIT_ENV=production` a missing `AUDIT_DATABASE_URL` is a startup error
+rather than a silent fall-back (`test_production_requires_an_explicit_dsn`).
 
-| Variable | Meaning |
-| --- | --- |
-| `AUDIT_DATABASE_URL` | SQLAlchemy DSN (defaults to a local SQLite file) |
-| `AUDIT_VERIFY_ORGS` | comma-separated org ids for the scheduler |
-| `AUDIT_LEASE_HOLDER` | override the `host:pid` lease holder label |
-| `AUDIT_LOG_LEVEL` | scheduler log level (default INFO) |
+| Variable | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `AUDIT_DATABASE_URL` | production | local SQLite file in development | SQLAlchemy DSN |
+| `AUDIT_ENV` | no | `development` | `production` makes the DSN mandatory |
+| `AUDIT_VERIFY_ORGS` | yes for the scheduler | empty | comma-separated org ids |
+| `AUDIT_LEASE_TTL_SECONDS` | no | `900` | lease lifetime in seconds |
+| `AUDIT_LEASE_HOLDER` | no | `host:pid` | lease holder label |
+| `AUDIT_RUN_AT` | no | `02:30` | local time of the daily run |
+| `AUDIT_LOG_LEVEL` | no | `INFO` | scheduler log level |
+
+A malformed value (non-numeric TTL, impossible clock time) raises
+`ConfigurationError` at start-up instead of being silently ignored.
 
 ### Cron / systemd
 
@@ -243,10 +256,12 @@ src/audit_chain/
   cli.py         audit-verify
   scheduler.py   audit-verify-scheduler
   models.py      SQLAlchemy 2 models
+  settings.py    environment-only configuration
   db.py          engine/session helpers
   seed.py        fictional demo data
 scripts/seed_demo.py
-tests/           pytest suite (52 tests)
+migrations/      Alembic environment and initial revision
+tests/           pytest suite (62 tests)
 docs/evidence/   recorded run logs and AC measurements
 ```
 
@@ -266,6 +281,8 @@ docs/evidence/   recorded run logs and AC measurements
   truncation and tail edits performed in the database.
 * Alert transport is the stub outbox described above; e-mail/SMS delivery
   belongs to the notification work order.
-* Tables are created with `Base.metadata.create_all` for local runs. A
-  production deployment should generate Alembic revisions instead; the models
-  are Alembic-ready but no migration is shipped in this repository.
+* The test suite and the demo create tables with `Base.metadata.create_all`
+  for speed. Alembic is configured (`alembic.ini`, `migrations/`, initial
+  revision `0001_initial`) and the upgrade/downgrade round trip was
+  run; it is not exercised by pytest because that would need a separate
+  database per test.

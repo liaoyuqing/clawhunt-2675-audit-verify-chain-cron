@@ -1,6 +1,7 @@
-﻿# Concurrency suite repeatability record.
-# Command: python -m pytest tests/test_ac3_single_instance.py -q  (repeated)
-# Purpose: show the two-instance guarantee is not a lucky first run.
+# Concurrency suite repeatability record.
+# Command: python -m pytest tests/test_ac3_single_instance.py -q (repeated)
+# Purpose: show the single-instance guarantee is not a lucky first run.
+# Every run must show exit_code=0 and eight dots (8 tests).
 
 run_1 | exit_code=0 | progress_line=........                                                                 [100%]
 run_2 | exit_code=0 | progress_line=........                                                                 [100%]
@@ -8,4 +9,4 @@ run_3 | exit_code=0 | progress_line=........                                    
 run_4 | exit_code=0 | progress_line=........                                                                 [100%]
 run_5 | exit_code=0 | progress_line=........                                                                 [100%]
 
-# All runs must show exit_code=0 and a full-dot progress line (8 tests).
+# All runs above must show exit_code=0.

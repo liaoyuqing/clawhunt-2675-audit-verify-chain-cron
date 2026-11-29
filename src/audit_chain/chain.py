@@ -30,6 +30,7 @@ def _fields_for(record: AuditLog) -> dict[str, Any]:
     return {
         "id": record.id,
         "org_id": record.org_id,
+        "site_id": record.site_id,
         "seq": record.seq,
         "action": record.action,
         "entity_type": record.entity_type,

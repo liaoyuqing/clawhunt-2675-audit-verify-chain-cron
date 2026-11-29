@@ -93,6 +93,10 @@ class VerifyService:
         self._lease = lease or DatabaseLease(session_factory)
         self._notifier = notifier or OutboxNotifier(session_factory)
 
+    def set_lease_ttl(self, ttl_seconds: int) -> None:
+        """Adjust the lease lifetime (scheduler flag / env value)."""
+        self._lease.ttl_seconds = max(int(ttl_seconds), 1)
+
     # -- shared core ------------------------------------------------------
     def run(
         self,

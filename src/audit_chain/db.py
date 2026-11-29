@@ -2,23 +2,18 @@
 
 from __future__ import annotations
 
-import os
-
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from audit_chain.models import Base
+from audit_chain.settings import Settings
 
-DEFAULT_SQLITE_URL = "sqlite+pysqlite:///./audit_verify.db"
+DEFAULT_SQLITE_URL = Settings.from_env(environ={}).database_url
 
 
 def database_url(explicit: str | None = None) -> str:
-    """Resolve the DSN: explicit flag, then AUDIT_DATABASE_URL, then a local file.
-
-    Credentials never appear in code or config files; the DSN (which may carry a
-    password) is read from the environment at start-up.
-    """
-    return explicit or os.environ.get("AUDIT_DATABASE_URL") or DEFAULT_SQLITE_URL
+    """Resolve the DSN through Settings, which reads only the environment."""
+    return Settings.from_env(database_url=explicit).database_url
 
 
 def make_engine(url: str | None = None) -> Engine:

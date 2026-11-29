@@ -218,6 +218,7 @@ def verify_records(
             {
                 "id": record_id,
                 "org_id": _value(record, "org_id"),
+                "site_id": _value(record, "site_id"),
                 "seq": seq,
                 "action": _value(record, "action"),
                 "entity_type": _value(record, "entity_type"),
