@@ -19,11 +19,11 @@ tests\test_scheduler_job.py .......                                      [ 57%]
 tests\test_settings_and_schema.py ..........                             [ 72%]
 tests\test_support_behaviour.py ...................                      [100%]
 
-======================= 69 passed in 215.25s (0:03:35) ========================
+======================= 69 passed in 214.32s (0:03:34) ========================
 
 EXIT_CODE=0
 COMMAND=python -m pytest -v
-DSN=postgresql+psycopg://postgres:<password>@<host>:<port>/dazi_test16
+DSN=postgresql+psycopg://postgres:<password>@<host>/dazi_test16
 PLATFORM=Windows 10 / Python 3.11.9 / pytest 8.3.4 / SQLAlchemy 2.0.36
 SERVER=PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
 PGVECTOR=0.8.7

@@ -33,17 +33,19 @@ DSN_ENV = "AUDIT_TEST_DSN"
 
 
 def mask(text: str, dsn: str) -> str:
+    from urllib.parse import unquote
+
     password = None
+    hostport = None
     try:
         rest = dsn.split("://", 1)[1]
-        creds, _host = rest.split("@", 1)
+        creds, tail = rest.split("@", 1)
         password = creds.split(":", 1)[1]
+        hostport = tail.split("/", 1)[0]
     except Exception:  # noqa: BLE001
         password = None
     secrets = set()
     if password:
-        from urllib.parse import unquote
-
         secrets.update(
             {password, quote(password, safe=""), unquote(password),
              quote(unquote(password), safe="")}
@@ -51,8 +53,9 @@ def mask(text: str, dsn: str) -> str:
     for item in sorted(secrets, key=len, reverse=True):
         if item:
             text = text.replace(item, "<password>")
-    for address in ("127.0.0.1:15433", "8.137.90.154:5433"):
-        text = text.replace(address, "<host>:<port>")
+    host = hostport.split(":", 1)[0] if hostport and ":" in hostport else hostport
+    for item in filter(None, {hostport, host}):
+        text = text.replace(item, "<host>")
     return text
 
 

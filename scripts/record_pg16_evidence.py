@@ -58,8 +58,14 @@ def mask(text: str) -> str:
     for item in sorted(secrets, key=len, reverse=True):
         if item:
             text = text.replace(item, "<password>")
-    for address in ("127.0.0.1:15433", "8.137.90.154:5433"):
-        text = text.replace(address, "<host>:<port>")
+    hostport = None
+    try:
+        hostport = dsn.split("://", 1)[1].split("@", 1)[1].split("/", 1)[0]
+    except Exception:  # noqa: BLE001
+        hostport = None
+    host = hostport.split(":", 1)[0] if hostport and ":" in hostport else hostport
+    for item in sorted(filter(None, {hostport, host}), key=len, reverse=True):
+        text = text.replace(item, "<host>")
     return text
 
 

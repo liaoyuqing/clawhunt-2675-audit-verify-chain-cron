@@ -6,24 +6,24 @@
   "break_count": 1,
   "first_break_position": 7,
   "tampered_ids": [
-    "6c6d3105-0dd0-438b-b406-a27f49f470e5"
+    "896ca492-10c7-4f30-bf3a-c8d5731dc1b5"
   ],
   "missing_seqs": [],
   "breaks": [
     {
       "position": 7,
       "seq": 7,
-      "record_id": "6c6d3105-0dd0-438b-b406-a27f49f470e5",
+      "record_id": "896ca492-10c7-4f30-bf3a-c8d5731dc1b5",
       "kind": "content_tampered",
-      "detail": "stored digest 65a311cbe8ea does not match recomputed e8fb5e6e53c4"
+      "detail": "stored digest f09c0891d1bc does not match recomputed f4df13a0e313"
     }
   ],
   "head_seq": 12,
-  "head_hash": "201461bab5126797416188389e2319a7276a53643954f802fe3ab8f490410805",
+  "head_hash": "8480fbf0a4d30adfd1bd49a62ff3dfa12d8556842584c072c2f4fe06a638af89",
   "recomputed_head_seq": 12,
-  "recomputed_head_hash": "201461bab5126797416188389e2319a7276a53643954f802fe3ab8f490410805",
+  "recomputed_head_hash": "8480fbf0a4d30adfd1bd49a62ff3dfa12d8556842584c072c2f4fe06a638af89",
   "stored_head_seq": 12,
-  "stored_head_hash": "201461bab5126797416188389e2319a7276a53643954f802fe3ab8f490410805",
+  "stored_head_hash": "8480fbf0a4d30adfd1bd49a62ff3dfa12d8556842584c072c2f4fe06a638af89",
   "from_date": null,
   "window_start_seq": null
 }

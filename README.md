@@ -210,7 +210,7 @@ tests\test_scheduler_job.py .......                                      [ 60%]
 tests\test_settings_and_schema.py ..........                             [ 75%]
 tests\test_support_behaviour.py ...................                      [100%]
 
-======================= 69 passed in 214.53s (0:03:34) ========================
+======================= 69 passed in 214.32s (0:03:34) ========================
 ```
 
 Per-test reruns of the concurrency suite (5 consecutive runs of

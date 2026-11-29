@@ -19,5 +19,5 @@ skip_ahead_by_two: REJECTED ((psycopg.errors.RaiseException) audit_chain_head la
 advance_append: ALLOWED
 last_seq_after_attempts=4 (advanced by 1, others rejected)
 
-dropped_schema=t_guard_40c22082173b
+dropped_schema=t_guard_6fb2e83227fe
 
