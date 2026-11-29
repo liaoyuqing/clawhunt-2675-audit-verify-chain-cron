@@ -1,3 +1,271 @@
-# clawhunt-2675-audit-verify-chain-cron
+# audit-verify-chain
 
-Seed commit created through the contents API.
+Append-only audit hash chain with an operator command (`audit-verify`) and a
+daily scheduled verification job that is guaranteed to run on a single
+instance through a database lease. When the chain is broken, an alert is handed
+to the notification module for the system administrator and the auditor.
+
+Implemented for work item S2-AUDIT-004 (audit log integrity verification
+command and scheduled job). All fixtures and demo records are fictional.
+
+## What it does
+
+* **Write path** (`audit_chain.chain.AuditChain`): every audit record is
+  appended with a dense per-org `seq`, the previous record digest in
+  `prev_hash`, and its own SHA-256 digest in `record_hash`. The digest covers
+  `id, org_id, seq, action, entity_type, entity_id, actor_id, payload,
+  created_at` and is bound to `prev_hash`, so changing a field or re-linking a
+  row invalidates it.
+* **Verification** (`audit_chain.verifier`): walks the chain once, recomputes
+  every digest, checks that `prev_hash` points at the predecessor, detects
+  gaps, duplicate sequences and a truncated tail (against the `audit_chain_head`
+  anchor), and classifies each anomaly as `content_tampered`,
+  `chain_link_broken`, `missing_records`, `genesis_mismatch`,
+  `duplicate_seq` or `head_anchor_mismatch`.
+* **Command** (`audit_chain.cli`): `audit-verify --org 3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f [--from 2026-01-05]`
+  persists one `audit_verify_run` row and exits 0 (intact), 1 (broken),
+  2 (usage) or 3 (run failed).
+* **Scheduled job** (`audit_chain.scheduler`): `audit-verify-scheduler --once`
+  for cron/systemd timers, or `--loop` to stay resident until the next
+  `--at HH:MM`. It takes the database lease first; a losing instance writes a
+  `skipped_lease_held` row, performs no scan and raises no alert.
+* **Alerting** (`audit_chain.notifier`): on a broken chain one
+  `notification_outbox` row per active `admin`/`auditor` recipient is queued
+  for the notification worker. The message lists break positions and record ids
+  but never copies payload content.
+
+## Requirements
+
+* Python 3.11 or newer
+* SQLAlchemy 2.0 (declared in `pyproject.toml`; the only runtime dependency)
+* pytest 8 for the test suite
+* PostgreSQL 16 is the production target. SQLite is used for the test suite and
+  for the demo so the project runs with no service to install. The DSN comes
+  from `AUDIT_DATABASE_URL`; nothing is hard-coded.
+
+## Install and run
+
+```bash
+python -m venv .venv
+. .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+```
+
+Create a demo database with 12 fictional records:
+
+```bash
+python scripts/seed_demo.py --database-url "sqlite+pysqlite:///./demo.db"
+```
+
+Expected output:
+
+```
+seeded org 3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f with 12 record(s)
+```
+
+Run a verification (intact chain):
+
+```bash
+audit-verify --org 3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f \
+  --database-url "sqlite+pysqlite:///./demo.db"
+```
+
+Expected output (JSON on stdout, exit code 0). The run id, duration and digest
+change per run; the counts below are stable:
+
+```json
+{
+  "run_id": "b0d4b9d0-5a1f-4a6e-9e0f-2d8d1d6f8d31",
+  "org_id": "3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f",
+  "trigger": "cli",
+  "status": "ok",
+  "duration_ms": 5,
+  "rejected_at_lease": false,
+  "lease_holder": null,
+  "alert_status": null,
+  "alert_recipients": [],
+  "checked_count": 12,
+  "scanned_count": 12,
+  "break_count": 0,
+  "first_break_position": null,
+  "tampered_ids": [],
+  "missing_seqs": [],
+  "breaks": [],
+  "head_seq": 12,
+  "head_hash": "1f0c8a7a0d94d5f2b3c9a1e6b7d4c2f8a0e5b3d1c7a9f2b4d6e8c0a1b3d5f7e9",
+  "from_date": null,
+  "window_start_seq": null
+}
+```
+
+The real values from the recorded demo run are in
+`docs/evidence/manual-walkthrough.log`.
+
+Run the nightly job once (cron/systemd shape):
+
+```bash
+audit-verify-scheduler --once \
+  --org 3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f \
+  --database-url "sqlite+pysqlite:///./demo.db"
+```
+
+Expected output:
+
+```
+3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f: ok breaks=0 run=6d1c2f4a-9b3e-4c7d-8a1f-0e5b2c9d4a63
+```
+
+## Tests
+
+```bash
+python -m pytest -v
+```
+
+Measured on Windows 11, Python 3.11.9, pytest 8.3.4:
+
+```
+collected 52 items
+
+tests\test_ac1_tamper_detection.py .........                             [ 17%]
+tests\test_ac2_break_location.py .........                               [ 34%]
+tests\test_ac3_single_instance.py ........                               [ 50%]
+tests\test_scheduler_job.py .......                                      [ 63%]
+tests\test_support_behaviour.py ...................                      [100%]
+
+============================= 52 passed in 5.47s ==============================
+```
+
+Per-test reruns of the concurrency suite (5 consecutive runs of
+`tests/test_ac3_single_instance.py`) all exited 0; see
+`docs/evidence/ac-measurements.log`.
+
+The full log of the recorded run is in `docs/evidence/pytest-run.log`.
+
+### Acceptance criteria map
+
+| AC | Test file | Tests |
+| --- | --- | --- |
+| 1. tampered record id is reported | `tests/test_ac1_tamper_detection.py` | 9 |
+| 2. deleted middle record reports the break location | `tests/test_ac2_break_location.py` | 9 |
+| 3. two instances, only one verifies | `tests/test_ac3_single_instance.py` | 8 |
+| supporting: digest, persistence, alerting, CLI | `tests/test_support_behaviour.py` | 19 |
+| supporting: daily job configuration | `tests/test_scheduler_job.py` | 7 |
+
+## Data model
+
+| Table | Purpose |
+| --- | --- |
+| `audit_log` | append-only records, unique `(org_id, seq)`, `prev_hash` + `record_hash` |
+| `audit_chain_head` | per-org head anchor (last seq + hash) used to detect tail truncation |
+| `audit_verify_run` | one row per attempt: status, counts, break list, missing seqs, alert result, lease holder |
+| `audit_verify_lease` | single-row lease (`name`, `holder`, `expires_at`, `version`) |
+| `notification_recipient` | local stub of the notification module directory (role admin/auditor) |
+| `notification_outbox` | alerts queued for the notification worker |
+
+Business columns follow the platform convention: `id`, `org_id`, `site_id`,
+`created_at`, `created_by`, `updated_at`, `deleted_at`; amounts are integers in
+cents.
+
+### Why `updated_at` and `deleted_at` are not hashed
+
+A maintenance update and a soft delete are legitimate writes that happen after
+the record was created. Hashing them would make every routine update look like
+tampering. The digest therefore covers the content fields only, and soft-deleted
+rows stay in the chain so their `seq` is not reported as missing. This is
+covered by `test_updated_at_change_is_not_tampering` and
+`test_soft_deleted_row_still_in_chain_is_not_missing`.
+
+## Single-instance guarantee
+
+`DatabaseLease.acquire` is one conditional UPDATE:
+
+```sql
+UPDATE audit_verify_lease SET holder = :me, expires_at = :ttl
+WHERE name = :name AND expires_at <= :now;
+```
+
+Exactly one competing transaction gets `rowcount = 1`; everyone else gets 0 and
+either inserts (first ever run) or stands down. The insert happens inside a
+savepoint, so a lost race is an `IntegrityError` that is caught instead of
+poisoning the transaction. A crashed holder is recovered automatically once
+`expires_at` passes (default TTL 900 s, `--lease-ttl`).
+
+Tests start real OS processes (2 and 4 at a time) behind a `multiprocessing`
+barrier, so the race is actual, not simulated.
+
+## Alerting integration point
+
+The notification module is a separate work order. This repository talks to it
+through the `Notifier` protocol with two implementations:
+
+* `OutboxNotifier` (default) writes `notification_outbox` rows; the
+  notification worker drains them. **Integration point:** the worker should send
+  `subject`/`body` to `recipient_address` on `channel` and set `status` from
+  `pending` to `sent` with `sent_at`.
+* `LoggingNotifier` writes to the log only, for a smoke run.
+
+To swap in the real module, pass it to the `VerifyService` constructor as the
+`notifier` argument; no other code changes are needed. Recipients are read from
+`notification_recipient` where `role in ('admin','auditor')` and
+`active is true`; when nobody is subscribed the run records
+`alert_status = no_recipients` instead of failing silently.
+
+## Configuration
+
+Everything comes from the environment; no secret is stored in the repository.
+
+| Variable | Meaning |
+| --- | --- |
+| `AUDIT_DATABASE_URL` | SQLAlchemy DSN (defaults to a local SQLite file) |
+| `AUDIT_VERIFY_ORGS` | comma-separated org ids for the scheduler |
+| `AUDIT_LEASE_HOLDER` | override the `host:pid` lease holder label |
+| `AUDIT_LOG_LEVEL` | scheduler log level (default INFO) |
+
+### Cron / systemd
+
+```cron
+30 2 * * *  /opt/app/.venv/bin/audit-verify-scheduler --once --org 3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f
+```
+
+A systemd timer works the same way. The lease still matters because a
+deployment overlap can start a second copy.
+
+## Repository layout
+
+```
+src/audit_chain/
+  canonical.py   digest rules and canonical JSON
+  chain.py       append path
+  verifier.py    chain walk and break classification
+  lease.py       database lease
+  notifier.py    alert rendering and outbox adapter
+  runner.py      verification service (persist, alert, lease gating)
+  cli.py         audit-verify
+  scheduler.py   audit-verify-scheduler
+  models.py      SQLAlchemy 2 models
+  db.py          engine/session helpers
+  seed.py        fictional demo data
+scripts/seed_demo.py
+tests/           pytest suite (52 tests)
+docs/evidence/   recorded run logs and AC measurements
+```
+
+## Known limits
+
+* The command and job are verified against SQLite in the test suite. The lease
+  statement is written in portable SQLAlchemy and is expected to behave the same
+  on PostgreSQL 16, but no PostgreSQL server was available in this environment;
+  the PostgreSQL path is untested here.
+* `--from YYYY-MM-DD` narrows the reporting window, not the scan: the chain is
+  always recomputed from genesis so links resolve. Damage older than the window
+  is skipped by design (no re-alerting on history), which is documented in
+  `test_from_date_window_reports_only_new_damage`.
+* Detecting a rewrite of the entire chain (an attacker recomputes every digest
+  and the head anchor) requires an external anchor such as a signed daily
+  digest or an append-only object store. The head anchor protects only against
+  truncation and tail edits performed in the database.
+* Alert transport is the stub outbox described above; e-mail/SMS delivery
+  belongs to the notification work order.
+* Tables are created with `Base.metadata.create_all` for local runs. A
+  production deployment should generate Alembic revisions instead; the models
+  are Alembic-ready but no migration is shipped in this repository.

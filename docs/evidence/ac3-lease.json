@@ -1,0 +1,32 @@
+{
+  "reports": [
+    {
+      "pid": 29468,
+      "run_id": "216fcfb3-ec36-47be-b99f-1a6d4eb43c27",
+      "status": "ok",
+      "rejected": false,
+      "holder": "WIN-CSK7PM8R800:29468",
+      "checked": 30
+    },
+    {
+      "pid": 26912,
+      "run_id": "2ce9d7b4-2e6d-4d3d-85ee-9a31e3679296",
+      "status": "skipped_lease_held",
+      "rejected": true,
+      "holder": null,
+      "checked": 0
+    }
+  ],
+  "rows": [
+    [
+      "ok",
+      30,
+      "WIN-CSK7PM8R800:29468"
+    ],
+    [
+      "skipped_lease_held",
+      0,
+      null
+    ]
+  ]
+}

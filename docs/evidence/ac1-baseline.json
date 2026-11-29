@@ -1,0 +1,15 @@
+{
+  "org_id": "c4e1a7b2-5d38-4f60-9a1b-7e2c8d4f6a90",
+  "status": "ok",
+  "checked_count": 12,
+  "scanned_count": 12,
+  "break_count": 0,
+  "first_break_position": null,
+  "tampered_ids": [],
+  "missing_seqs": [],
+  "breaks": [],
+  "head_seq": 12,
+  "head_hash": "e9c79f638c69cc104d224d54fb616bc48e16fe9c6001d6fd3c66a82cfe8fca19",
+  "from_date": null,
+  "window_start_seq": null
+}

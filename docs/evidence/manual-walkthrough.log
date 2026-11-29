@@ -1,0 +1,27 @@
+﻿=== seed ===
+seeded org 3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f with 12 record(s)
+
+=== audit-verify (intact) ===
+{
+  "run_id": "d8144f40-89f3-4ed1-a99d-aa109ec741fd",
+  "org_id": "3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f",
+  "trigger": "cli",
+  "status": "ok",
+  "duration_ms": 10,
+  "rejected_at_lease": false,
+  "lease_holder": null,
+  "alert_status": null,
+  "alert_recipients": [],
+  "checked_count": 12,
+  "scanned_count": 12,
+  "break_count": 0,
+  "first_break_position": null,
+  "tampered_ids": [],
+  "missing_seqs": [],
+  "breaks": [],
+  "head_seq": 12,
+  "head_hash": "01bf03ebf6a6159363abee5ff368376a3f343fe67cda58e476f6464f62894f55",
+  "from_date": null,
+  "window_start_seq": null
+}
+EXIT_CODE=0

@@ -1,0 +1,32 @@
+{
+  "org_id": "c4e1a7b2-5d38-4f60-9a1b-7e2c8d4f6a90",
+  "status": "broken",
+  "checked_count": 13,
+  "scanned_count": 13,
+  "break_count": 2,
+  "first_break_position": 5,
+  "tampered_ids": [],
+  "missing_seqs": [
+    5
+  ],
+  "breaks": [
+    {
+      "position": 5,
+      "seq": 6,
+      "record_id": "8ba8221a-f9f7-41a4-9071-ed3a7bdd0cf4",
+      "kind": "missing_records",
+      "detail": "1 record(s) missing between seq 4 and seq 6"
+    },
+    {
+      "position": 5,
+      "seq": 6,
+      "record_id": "8ba8221a-f9f7-41a4-9071-ed3a7bdd0cf4",
+      "kind": "chain_link_broken",
+      "detail": "prev_hash d1fcbf183001 does not match the predecessor digest 63628f0ab17f"
+    }
+  ],
+  "head_seq": 14,
+  "head_hash": "9f89232d4d7bb6ef282ccabae499fe7836f14a2b1fb14050e2ced6bc8318ac24",
+  "from_date": null,
+  "window_start_seq": null
+}

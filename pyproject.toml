@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "audit-verify-chain"
+version = "0.1.0"
+description = "Append-only audit hash chain with offline integrity verification command and a daily cron job guarded by a database lease"
+requires-python = ">=3.11"
+dependencies = [
+    "SQLAlchemy>=2.0.30,<2.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+audit-verify = "audit_chain.cli:main"
+audit-verify-scheduler = "audit_chain.scheduler:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
