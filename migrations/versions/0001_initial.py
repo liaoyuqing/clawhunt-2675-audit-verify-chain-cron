@@ -112,8 +112,88 @@ def upgrade() -> None:
         "ix_notification_outbox_status", "notification_outbox", ["status", "created_at"]
     )
 
+    _install_head_guard()
+
+
+HEAD_GUARD_PG_FUNCTION = """
+CREATE OR REPLACE FUNCTION audit_chain_head_guard()
+RETURNS trigger AS $guard$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION USING MESSAGE =
+            'audit_chain_head is append-only: DELETE is forbidden';
+    END IF;
+    IF NEW.last_seq < OLD.last_seq THEN
+        RAISE EXCEPTION USING MESSAGE =
+            'audit_chain_head cannot be rewound: last_seq '
+            || OLD.last_seq || ' to ' || NEW.last_seq;
+    END IF;
+    IF NEW.last_seq > OLD.last_seq + 1 THEN
+        RAISE EXCEPTION USING MESSAGE =
+            'audit_chain_head last_seq may only advance by one: '
+            || OLD.last_seq || ' to ' || NEW.last_seq;
+    END IF;
+    IF NEW.last_seq = OLD.last_seq AND NEW.last_hash <> OLD.last_hash THEN
+        RAISE EXCEPTION USING MESSAGE =
+            'audit_chain_head last_hash cannot be rewritten at seq '
+            || OLD.last_seq;
+    END IF;
+    RETURN NEW;
+END;
+$guard$ LANGUAGE plpgsql
+"""
+
+HEAD_GUARD_SQLITE_DELETE = """
+CREATE TRIGGER trg_audit_chain_head_no_delete
+BEFORE DELETE ON audit_chain_head
+BEGIN
+    SELECT RAISE(ABORT, 'audit_chain_head is append-only: DELETE is forbidden');
+END
+"""
+
+HEAD_GUARD_SQLITE_UPDATE = """
+CREATE TRIGGER trg_audit_chain_head_no_rewind
+BEFORE UPDATE ON audit_chain_head
+WHEN (NEW.last_seq < OLD.last_seq)
+    OR (NEW.last_seq > OLD.last_seq + 1)
+    OR (NEW.last_seq = OLD.last_seq AND NEW.last_hash <> OLD.last_hash)
+BEGIN
+    SELECT RAISE(ABORT, 'audit_chain_head cannot be rewound, skipped or rewritten');
+END
+"""
+
+
+def _install_head_guard() -> None:
+    """Add the append-only guard on audit_chain_head for the running dialect."""
+    bind = op.get_bind()
+    name = bind.dialect.name
+    if name == "postgresql":
+        op.execute(HEAD_GUARD_PG_FUNCTION)
+        op.execute(
+            "CREATE TRIGGER trg_audit_chain_head_guard"
+            " BEFORE UPDATE OR DELETE ON audit_chain_head"
+            " FOR EACH ROW EXECUTE FUNCTION audit_chain_head_guard()"
+        )
+    elif name == "sqlite":
+        op.execute(HEAD_GUARD_SQLITE_DELETE)
+        op.execute(HEAD_GUARD_SQLITE_UPDATE)
+
+
+def _drop_head_guard() -> None:
+    bind = op.get_bind()
+    name = bind.dialect.name
+    if name == "postgresql":
+        op.execute(
+            "DROP TRIGGER IF EXISTS trg_audit_chain_head_guard ON audit_chain_head"
+        )
+        op.execute("DROP FUNCTION IF EXISTS audit_chain_head_guard()")
+    elif name == "sqlite":
+        op.execute("DROP TRIGGER IF EXISTS trg_audit_chain_head_no_delete")
+        op.execute("DROP TRIGGER IF EXISTS trg_audit_chain_head_no_rewind")
+
 
 def downgrade() -> None:
+    _drop_head_guard()
     op.drop_index("ix_notification_outbox_status", table_name="notification_outbox")
     op.drop_table("notification_outbox")
     op.drop_table("notification_recipient")

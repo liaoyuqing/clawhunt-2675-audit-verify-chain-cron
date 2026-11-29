@@ -19,6 +19,7 @@ BREAK_LINK = "chain_link_broken"
 BREAK_MISSING = "missing_records"
 BREAK_GENESIS = "genesis_mismatch"
 BREAK_HEAD = "head_anchor_mismatch"
+BREAK_TAIL = "tail_truncated"
 BREAK_DUPLICATE = "duplicate_seq"
 
 STATUS_OK = "ok"
@@ -86,6 +87,12 @@ class VerifyOutcome:
     tampered_ids: list[str] = field(default_factory=list)
     head_seq: int | None = None
     head_hash: str | None = None
+    # Self-report recomputed head vs the stored head anchor. recomputed_* is what
+    # walking audit_log yields; stored_* is what audit_chain_head claims.
+    recomputed_head_seq: int | None = None
+    recomputed_head_hash: str | None = None
+    stored_head_seq: int | None = None
+    stored_head_hash: str | None = None
     from_date: datetime | None = None
     window_start_seq: int | None = None
 
@@ -96,7 +103,7 @@ class VerifyOutcome:
     @property
     def first_break_position(self) -> int | None:
         for item in self.breaks:
-            if item.kind != BREAK_HEAD:
+            if item.kind not in (BREAK_HEAD, BREAK_TAIL):
                 return item.position
         return self.breaks[0].position if self.breaks else None
 
@@ -113,6 +120,10 @@ class VerifyOutcome:
             "breaks": [item.as_dict() for item in self.breaks],
             "head_seq": self.head_seq,
             "head_hash": self.head_hash,
+            "recomputed_head_seq": self.recomputed_head_seq,
+            "recomputed_head_hash": self.recomputed_head_hash,
+            "stored_head_seq": self.stored_head_seq,
+            "stored_head_hash": self.stored_head_hash,
             "from_date": self.from_date.date().isoformat() if self.from_date else None,
             "window_start_seq": self.window_start_seq,
         }
@@ -264,37 +275,48 @@ def verify_records(
         prev_stored_hash = stored_hash
         prev_seq = seq
 
-    # ---- head anchor: detects tail truncation ---------------------------
-    actual_head_seq = prev_seq or 0
-    actual_head_hash = prev_stored_hash or GENESIS_PREV_HASH
+    # ---- recompute self-report vs stored head anchor -------------------
+    # Walking audit_log yields the recomputed head. audit_chain_head is the
+    # stored anchor. When they disagree the tail was shortened or rewritten:
+    #   * recomputed seq < stored seq  -> tail_truncated (newest rows removed)
+    #   * same seq, different digest   -> head_anchor_mismatch (tail rewritten)
+    # The stored anchor is protected by a database trigger so an attacker
+    # cannot rewind it in the same transaction as the deletion.
+    recomputed_head_seq = prev_seq or 0
+    recomputed_head_hash = prev_stored_hash or GENESIS_PREV_HASH
+    stored_head_seq: int | None = None
+    stored_head_hash: str | None = None
     if head_anchor is not None:
         anchor_seq, anchor_hash = head_anchor
-        if anchor_seq > actual_head_seq:
-            for expected in range(actual_head_seq + 1, anchor_seq + 1):
+        stored_head_seq = anchor_seq
+        stored_head_hash = anchor_hash
+        if anchor_seq > recomputed_head_seq:
+            for expected in range(recomputed_head_seq + 1, anchor_seq + 1):
                 missing.append(expected)
             breaks.append(
                 Break(
-                    position=actual_head_seq + 1,
-                    seq=actual_head_seq + 1,
+                    position=recomputed_head_seq + 1,
+                    seq=recomputed_head_seq + 1,
                     record_id=None,
-                    kind=BREAK_HEAD,
+                    kind=BREAK_TAIL,
                     detail=(
-                        f"head anchor says seq {anchor_seq} ({anchor_hash[:12]}), "
-                        f"chain ends at seq {actual_head_seq} ({actual_head_hash[:12]})"
+                        f"stored head says seq {anchor_seq} ({anchor_hash[:12]}), "
+                        f"recomputed chain ends at seq {recomputed_head_seq} "
+                        f"({recomputed_head_hash[:12]}): tail truncated"
                     ),
                     order=len(ordered),
                 )
             )
-        elif anchor_seq == actual_head_seq and anchor_hash != actual_head_hash:
+        elif anchor_seq == recomputed_head_seq and anchor_hash != recomputed_head_hash:
             breaks.append(
                 Break(
-                    position=actual_head_seq + 1,
+                    position=recomputed_head_seq + 1,
                     seq=None,
                     record_id=None,
                     kind=BREAK_HEAD,
                     detail=(
-                        f"head digest {actual_head_hash[:12]} does not match the "
-                        f"anchor {anchor_hash[:12]}"
+                        f"recomputed head digest {recomputed_head_hash[:12]} does not "
+                        f"match the stored anchor {anchor_hash[:12]}"
                     ),
                     order=len(ordered),
                 )
@@ -314,8 +336,12 @@ def verify_records(
     outcome.breaks = sorted(breaks, key=lambda item: (item.position, item.order))
     outcome.missing_seqs = sorted(set(missing))
     outcome.tampered_ids = tampered
-    outcome.head_seq = actual_head_seq
-    outcome.head_hash = actual_head_hash
+    outcome.head_seq = recomputed_head_seq
+    outcome.head_hash = recomputed_head_hash
+    outcome.recomputed_head_seq = recomputed_head_seq
+    outcome.recomputed_head_hash = recomputed_head_hash
+    outcome.stored_head_seq = stored_head_seq
+    outcome.stored_head_hash = stored_head_hash
 
     if outcome.breaks:
         outcome.status = STATUS_BROKEN

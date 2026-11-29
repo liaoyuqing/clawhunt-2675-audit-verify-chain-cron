@@ -9,7 +9,11 @@
   "missing_seqs": [],
   "breaks": [],
   "head_seq": 12,
-  "head_hash": "a20751bcfb19e0601a3e4a13052ec31460bae1ee048653d12762006a72da3c2e",
+  "head_hash": "201461bab5126797416188389e2319a7276a53643954f802fe3ab8f490410805",
+  "recomputed_head_seq": 12,
+  "recomputed_head_hash": "201461bab5126797416188389e2319a7276a53643954f802fe3ab8f490410805",
+  "stored_head_seq": 12,
+  "stored_head_hash": "201461bab5126797416188389e2319a7276a53643954f802fe3ab8f490410805",
   "from_date": null,
   "window_start_seq": null
 }

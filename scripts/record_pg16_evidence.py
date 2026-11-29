@@ -233,11 +233,19 @@ def main() -> int:
         + "\n",
     )
 
+    # 5) Head-guard proof: migration-installed trigger on a real PG server ----
+    guard_code, _guard_out = run_stream(
+        [os.path.join("scripts", "demo_head_guard.py"), "--out",
+         os.path.join("docs", "evidence", "head-guard-pg16.log")],
+        {},
+    )
+
     summary = {
         "alembic_exit": code,
         "pytest_exit": pytest_code,
         "demo_acs_exit": demo_code,
         "ac3_repeat_exit": repeat_code,
+        "head_guard_exit": guard_code,
         "server": facts["version"],
         "pgvector": facts["pgvector"],
     }

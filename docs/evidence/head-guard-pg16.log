@@ -1,0 +1,23 @@
+# Append-only head guard on PostgreSQL (migration-installed trigger).
+# The Alembic initial migration creates the trigger; this run proves it.
+
+alembic_upgrade_exit=0
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, Alembic revision template.
+
+server=PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
+triggers_on_audit_chain_head=['trg_audit_chain_head_guard']
+guard_functions=['audit_chain_head_guard']
+
+last_seq_after_three_appends=3
+
+rewind_last_seq_minus_1: REJECTED ((psycopg.errors.RaiseException) audit_chain_head cannot be rewound: last_seq 3 to 2)
+rewrite_last_hash_same_seq: REJECTED ((psycopg.errors.RaiseException) audit_chain_head last_hash cannot be rewritten at seq 3)
+delete_head_row: REJECTED ((psycopg.errors.RaiseException) audit_chain_head is append-only: DELETE is forbidden)
+skip_ahead_by_two: REJECTED ((psycopg.errors.RaiseException) audit_chain_head last_seq may only advance by one: 3 to 5)
+advance_append: ALLOWED
+last_seq_after_attempts=4 (advanced by 1, others rejected)
+
+dropped_schema=t_guard_40c22082173b
+

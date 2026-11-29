@@ -5,7 +5,7 @@
 
 AC1 | baseline_status | expected=ok | actual=ok | evidence=docs/evidence/ac1-baseline.json
 AC1 | status_after_tamper | expected=broken | actual=broken | evidence=docs/evidence/ac1-tampered.json
-AC1 | tampered_record_id | expected=dee9de18-8de5-4cc6-ba6f-6092a0668318 | actual=dee9de18-8de5-4cc6-ba6f-6092a0668318 | evidence=docs/evidence/ac1-tampered.json
+AC1 | tampered_record_id | expected=847748a7-008a-4b41-8cea-16970b98adf8 | actual=847748a7-008a-4b41-8cea-16970b98adf8 | evidence=docs/evidence/ac1-tampered.json
 AC1 | tampered_record_is_the_edited_one | expected=True | actual=True | evidence=docs/evidence/ac1-tampered.json
 AC1 | break_position | expected=7 | actual=7 | evidence=docs/evidence/ac1-tampered.json
 AC1 | break_kind | expected=content_tampered | actual=content_tampered | evidence=docs/evidence/ac1-tampered.json

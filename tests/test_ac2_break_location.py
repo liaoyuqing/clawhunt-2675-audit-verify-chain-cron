@@ -10,6 +10,7 @@ from audit_chain.verifier import (
     BREAK_HEAD,
     BREAK_LINK,
     BREAK_MISSING,
+    BREAK_TAIL,
     AuditVerifier,
     verify_records,
 )
@@ -44,6 +45,34 @@ def test_deleted_middle_record_reports_break_position(db) -> None:
     assert outcome.tampered_ids == []
 
 
+def test_deleted_middle_break_comes_from_recompute_not_head(db) -> None:
+    """A middle deletion is located by the record walk alone, not the head table."""
+    records = build_records(db, count=10)
+    delete_record(db, records[4].id)  # seq 5
+
+    from sqlalchemy import select
+
+    with db.factory()() as session:
+        rows = list(
+            session.scalars(select(AuditLog).order_by(AuditLog.seq.asc()))
+        )
+
+    # Pure recompute with NO head anchor still pinpoints the gap and the
+    # break position, proving the answer does not come from audit_chain_head.
+    recomputed = verify_records(rows, org_id=ORG)
+    assert recomputed.status == "broken"
+    assert recomputed.missing_seqs == [5]
+    assert recomputed.first_break_position == 5
+    kinds = {item.kind for item in recomputed.breaks}
+    assert BREAK_MISSING in kinds
+    assert BREAK_TAIL not in kinds and BREAK_HEAD not in kinds
+
+    # The full verifier agrees on location; the head anchor adds no new gap.
+    outcome = AuditVerifier(db.factory()).verify(ORG)
+    assert outcome.missing_seqs == [5]
+    assert outcome.first_break_position == 5
+    assert outcome.recomputed_head_seq == outcome.stored_head_seq
+
 def test_deleted_first_record_is_reported_as_genesis_break(db) -> None:
     records = build_records(db, count=6)
     delete_record(db, records[0].id)
@@ -65,9 +94,13 @@ def test_deleted_tail_record_is_caught_by_head_anchor(db) -> None:
 
     assert outcome.status == "broken"
     assert outcome.missing_seqs == [6]
-    head = [item for item in outcome.breaks if item.kind == BREAK_HEAD]
-    assert len(head) == 1
-    assert head[0].detail.startswith("head anchor says seq 6")
+    # Deleting the newest row leaves the remaining links clean, so the gap is
+    # only visible by comparing the recomputed tail against the stored anchor.
+    tail = [item for item in outcome.breaks if item.kind == BREAK_TAIL]
+    assert len(tail) == 1
+    assert tail[0].detail.startswith("stored head says seq 6")
+    assert outcome.recomputed_head_seq == 5
+    assert outcome.stored_head_seq == 6
     assert outcome.first_break_position == 6
 
 

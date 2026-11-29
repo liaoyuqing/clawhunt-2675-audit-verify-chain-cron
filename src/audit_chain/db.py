@@ -41,11 +41,17 @@ def make_session_factory(engine: Engine) -> sessionmaker:
 
 
 def create_schema(engine: Engine) -> None:
-    """Create tables directly; production deployments use Alembic instead."""
+    """Create tables and the append-only head guard (Alembic does the same)."""
+    from audit_chain import head_guard
+
     Base.metadata.create_all(engine)
+    head_guard.install(engine)
 
 
 def drop_schema(engine: Engine) -> None:
+    from audit_chain import head_guard
+
+    head_guard.uninstall(engine)
     Base.metadata.drop_all(engine)
 
 

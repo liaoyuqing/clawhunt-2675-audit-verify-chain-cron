@@ -18,10 +18,17 @@ command and scheduled job). All fixtures and demo records are fictional.
   moving a record to another site, or re-linking a row invalidates it.
 * **Verification** (`audit_chain.verifier`): walks the chain once, recomputes
   every digest, checks that `prev_hash` points at the predecessor, detects
-  gaps, duplicate sequences and a truncated tail (against the `audit_chain_head`
-  anchor), and classifies each anomaly as `content_tampered`,
-  `chain_link_broken`, `missing_records`, `genesis_mismatch`,
-  `duplicate_seq` or `head_anchor_mismatch`.
+  gaps, duplicate sequences and a truncated tail, and classifies each anomaly as
+  `content_tampered`, `chain_link_broken`, `missing_records`,
+  `genesis_mismatch`, `duplicate_seq`, `tail_truncated` or
+  `head_anchor_mismatch`. Besides the record walk it also self-reports the
+  recomputed head (last seq/hash) and the stored head, so a deleted `LAST`
+  record shows up as `tail_truncated` even though the remaining links are clean.
+* **Append-only head anchor** (`audit_chain.head_guard`): a database trigger
+  installed by both the test bootstrap and the Alembic migration forbids
+  `DELETE` on `audit_chain_head`, a `last_seq` rewind, a skip-ahead of more
+  than one, and a same-seq `last_hash` rewrite, so an attacker cannot remove the
+  tail and rewind the anchor in the same breath. Normal appends (seq + 1) pass.
 * **Command** (`audit_chain.cli`): `audit-verify --org 3f6f1c1e-0d2a-4a8b-9d5e-0a7b1c2d3e4f [--from 2026-01-05]`
   persists one `audit_verify_run` row and exits 0 (intact), 1 (broken),
   2 (usage) or 3 (run failed).
@@ -176,32 +183,34 @@ SQLite (default, fast local regression), measured on Windows 11, Python
 3.11.9, pytest 8.3.4:
 
 ```
-collected 62 items
+collected 69 items
 
 tests\test_ac1_tamper_detection.py .........                             [100%]
-tests\test_ac2_break_location.py .........                               [100%]
+tests\test_ac2_break_location.py ..........                              [100%]
+tests\test_ac2_tail_and_head_guard.py ......                             [100%]
 tests\test_ac3_single_instance.py ........                               [100%]
 tests\test_scheduler_job.py .......                                      [100%]
 tests\test_settings_and_schema.py ..........                             [100%]
 tests\test_support_behaviour.py ...................                      [100%]
 
-============================= 62 passed in 6.02s =============================
+============================= 69 passed in 6.48s =============================
 ```
 
-PostgreSQL 16.16 + pgvector 0.8.7 (`AUDIT_TEST_DSN` set), same 62 tests, each
+PostgreSQL 16.16 + pgvector 0.8.7 (`AUDIT_TEST_DSN` set), same 69 tests, each
 in its own schema:
 
 ```
-collected 62 items
+collected 69 items
 
-tests\test_ac1_tamper_detection.py .........                             [ 14%]
-tests\test_ac2_break_location.py .........                               [ 29%]
-tests\test_ac3_single_instance.py ........                               [ 41%]
-tests\test_scheduler_job.py .......                                      [ 53%]
-tests\test_settings_and_schema.py ..........                             [ 69%]
+tests\test_ac1_tamper_detection.py .........                             [ 13%]
+tests\test_ac2_break_location.py ..........                              [ 28%]
+tests\test_ac2_tail_and_head_guard.py ......                             [ 37%]
+tests\test_ac3_single_instance.py ........                               [ 49%]
+tests\test_scheduler_job.py .......                                      [ 60%]
+tests\test_settings_and_schema.py ..........                             [ 75%]
 tests\test_support_behaviour.py ...................                      [100%]
 
-======================= 62 passed in 176.93s (0:02:56) ========================
+======================= 69 passed in 214.53s (0:03:34) ========================
 ```
 
 Per-test reruns of the concurrency suite (5 consecutive runs of
@@ -217,7 +226,8 @@ Full recorded logs: `docs/evidence/pytest-sqlite.log` (SQLite) and
 | AC | Test file | Tests |
 | --- | --- | --- |
 | 1. tampered record id is reported | `tests/test_ac1_tamper_detection.py` | 9 |
-| 2. deleted middle record reports the break location | `tests/test_ac2_break_location.py` | 9 |
+| 2. deleted middle record reports the break location | `tests/test_ac2_break_location.py` | 10 |
+| 2b. tail deletion & append-only head anchor | `tests/test_ac2_tail_and_head_guard.py` | 6 |
 | 3. two instances, only one verifies | `tests/test_ac3_single_instance.py` | 8 |
 | supporting: digest, persistence, alerting, CLI | `tests/test_support_behaviour.py` | 19 |
 | supporting: daily job configuration | `tests/test_scheduler_job.py` | 7 |
@@ -331,7 +341,7 @@ src/audit_chain/
   seed.py        fictional demo data
 scripts/seed_demo.py
 migrations/      Alembic environment and initial revision
-tests/           pytest suite (62 tests)
+tests/           pytest suite (69 tests)
 docs/evidence/   recorded run logs and AC measurements
 ```
 
@@ -349,8 +359,11 @@ docs/evidence/   recorded run logs and AC measurements
   `test_from_date_window_reports_only_new_damage`.
 * Detecting a rewrite of the entire chain (an attacker recomputes every digest
   and the head anchor) requires an external anchor such as a signed daily
-  digest or an append-only object store. The head anchor protects only against
-  truncation and tail edits performed in the database.
+  digest or an append-only object store. The in-database trigger protects the
+  head anchor against deletion, rewind, skip-ahead and rewrite, so a tail
+  deletion cannot be paired with a matching anchor edit; it cannot stop an
+  attacker with full DDL rights from dropping the trigger, which is why the
+  external anchor is still recommended for the strongest guarantee.
 * Alert transport is the stub outbox described above; e-mail/SMS delivery
   belongs to the notification work order.
 * The test suite and the demo create tables with `Base.metadata.create_all`

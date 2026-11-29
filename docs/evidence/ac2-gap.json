@@ -13,20 +13,24 @@
     {
       "position": 5,
       "seq": 6,
-      "record_id": "7ee25002-2bd9-4ddc-92d5-daa526db92af",
+      "record_id": "7ca17981-a17e-4d83-8c8a-5f5714e7a8eb",
       "kind": "missing_records",
       "detail": "1 record(s) missing between seq 4 and seq 6"
     },
     {
       "position": 5,
       "seq": 6,
-      "record_id": "7ee25002-2bd9-4ddc-92d5-daa526db92af",
+      "record_id": "7ca17981-a17e-4d83-8c8a-5f5714e7a8eb",
       "kind": "chain_link_broken",
-      "detail": "prev_hash 3222f3428043 does not match the predecessor digest b4a279c7f263"
+      "detail": "prev_hash 21ca445cf41b does not match the predecessor digest 067ad7300d9b"
     }
   ],
   "head_seq": 14,
-  "head_hash": "c78f6ddc7deb1d624d3e3798b1dd2d5cff7b162074a1073ad87d501e57e34860",
+  "head_hash": "e4736ae78b4bf598f889bbda60bff3c1ffe3919002d7084265adeedd840d9bf6",
+  "recomputed_head_seq": 14,
+  "recomputed_head_hash": "e4736ae78b4bf598f889bbda60bff3c1ffe3919002d7084265adeedd840d9bf6",
+  "stored_head_seq": 14,
+  "stored_head_hash": "e4736ae78b4bf598f889bbda60bff3c1ffe3919002d7084265adeedd840d9bf6",
   "from_date": null,
   "window_start_seq": null
 }
